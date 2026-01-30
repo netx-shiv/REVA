@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="home.png" type="image">
+<meta charset="UTF-8">
+<title>Edit Menu Item</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body { background:#f4f6f8; }
+.container { max-width:600px; margin-top:50px; }
+.card { border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,.1); }
+.hidden-box { display:none; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<div class="card">
+<div class="card-body">
+
+<h3 class="text-center mb-4">Edit Menu Item</h3>
+<div id="alertBox"></div>
+
+<form id="editMenuForm">
+
+<div class="mb-3">
+<label class="form-label">Menu Name</label>
+<input type="text" id="name" class="form-control" placeholder="Enter menu name" required>
+</div>
+
+<!-- NORMAL PRICE -->
+<div class="mb-3" id="normalPriceBox">
+<label class="form-label">Price</label>
+<input type="number" id="price" class="form-control" placeholder="Enter price">
+</div>
+
+<!-- SOUTH INDIAN PRICES -->
+<div id="southIndianPriceBox" class="hidden-box">
+<div class="mb-3">
+<label class="form-label">Oil Price</label>
+<input type="number" id="price_oil" class="form-control" placeholder="Enter oil price">
+</div>
+<div class="mb-3">
+<label class="form-label">Butter Price</label>
+<input type="number" id="price_butter" class="form-control" placeholder="Enter butter price">
+</div>
+</div>
+
+<div class="mb-3">
+<label class="form-label">Category</label>
+<select id="cid" class="form-control" title="Select a category" required></select>
+</div>
+
+<button type="submit" class="btn btn-primary w-100">Update</button>
+<a href="view-menu.html" class="btn btn-secondary w-100 mt-2">Back</a>
+
+</form>
+
+</div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://ioxvbpthqdbodzrzoobk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_N7JaJC0pBOqyl7cqHh8TYw_9YixTH1u";
+const supabase1 = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const SOUTH_INDIAN_CID = 8;
+
+const params = new URLSearchParams(window.location.search);
+const mid = parseInt(params.get("mid"));
+if (!mid) location.href = "view-menu.html";
+
+document.addEventListener("DOMContentLoaded", async () => {
+    await loadCategories();
+    await loadMenuItem();
+});
+
+/* LOAD CATEGORIES */
+async function loadCategories() {
+    const { data } = await supabase1.from("catagories").select("*");
+    const cidSelect = document.getElementById("cid");
+    cidSelect.innerHTML = "";
+    data.forEach(c => {
+        cidSelect.innerHTML += `<option value="${c.cid}">${c.cname}</option>`;
+    });
+
+    cidSelect.addEventListener("change", togglePriceFields);
+}
+
+/* LOAD MENU ITEM */
+async function loadMenuItem() {
+    const { data } = await supabase1.from("menu").select("*").eq("mid", mid).single();
+
+    document.getElementById("name").value = data.name;
+    document.getElementById("cid").value = data.cid;
+    document.getElementById("price").value = data.price || "";
+
+    if (data.cid === SOUTH_INDIAN_CID) {
+        togglePriceFields();
+        const { data: price } = await supabase1
+            .from("south_indian_price")
+            .select("*")
+            .eq("menu_id", mid)
+            .single();
+
+        if (price) {
+            document.getElementById("price_oil").value = price.price_oil;
+            document.getElementById("price_butter").value = price.price_butter;
+        }
+    }
+}
+
+/* TOGGLE PRICE INPUTS */
+function togglePriceFields() {
+    const cid = parseInt(document.getElementById("cid").value);
+    document.getElementById("normalPriceBox").style.display =
+        cid === SOUTH_INDIAN_CID ? "none" : "block";
+    document.getElementById("southIndianPriceBox").style.display =
+        cid === SOUTH_INDIAN_CID ? "block" : "none";
+}
+
+/* UPDATE MENU */
+document.getElementById("editMenuForm").addEventListener("submit", async e => {
+    e.preventDefault();
+
+    const name = document.getElementById("name").value.trim();
+    const cid = parseInt(document.getElementById("cid").value);
+
+    await supabase.from("menu")
+        .update({ name, cid })
+        .eq("mid", mid);
+
+    if (cid === SOUTH_INDIAN_CID) {
+        const oil = parseFloat(document.getElementById("price_oil").value);
+        const butter = parseFloat(document.getElementById("price_butter").value);
+
+        await supabase1.from("south_indian_price")
+            .upsert({ menu_id: mid, price_oil: oil, price_butter: butter });
+    } else {
+        const price = parseFloat(document.getElementById("price").value);
+        await supabase1.from("menu").update({ price }).eq("mid", mid);
+    }
+
+    showAlert("Menu updated successfully", "success");
+});
+
+/* ALERT */
+function showAlert(msg, type) {
+    document.getElementById("alertBox").innerHTML =
+        `<div class="alert alert-${type}">${msg}</div>`;
+}
+</script>
+
+</body>
+</html>
